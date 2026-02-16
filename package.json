@@ -1,0 +1,14 @@
+{
+  "name": "openclaw-plugin-claude-code-tmux",
+  "version": "1.0.0",
+  "description": "OpenClaw plugin for interacting with Claude Code in tmux sessions",
+  "type": "module",
+  "main": "index.js",
+  "keywords": ["openclaw", "plugin", "claude-code", "tmux"],
+  "author": "foxbarrington",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/foxbarrington/openclaw-plugin-claude-code-tmux"
+  }
+}

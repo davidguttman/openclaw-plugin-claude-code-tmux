@@ -1,0 +1,11 @@
+{
+  "id": "claude-code-tmux",
+  "name": "Claude Code Tmux",
+  "description": "Tools for interacting with Claude Code running in tmux sessions. Handles Enter key automatically.",
+  "version": "1.0.0",
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  }
+}
