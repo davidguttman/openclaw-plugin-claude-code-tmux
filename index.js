@@ -40,7 +40,131 @@ function isStuck(paneOutput) {
   return /\[Pasted text #/.test(paneOutput);
 }
 
+// Helper: check if Claude Code prompt is ready
+function isReady(paneOutput) {
+  return /❯\s*$/.test(paneOutput);
+}
+
+// Helper: check if session exists
+async function sessionExists(session) {
+  try {
+    const sessions = await tmux("list-sessions -F '#{session_name}'");
+    return sessions?.includes(session);
+  } catch {
+    return false;
+  }
+}
+
 export default function (api) {
+  // Tool: Create a new Claude Code session
+  api.registerTool({
+    name: "claude_code_create",
+    description: "Create a new tmux session and launch Claude Code in it. Use this to start a new Claude Code session for a project.",
+    parameters: {
+      type: "object",
+      properties: {
+        session: {
+          type: "string",
+          description: "Tmux session name (e.g., my-feature-t1234567890)"
+        },
+        workdir: {
+          type: "string",
+          description: "Working directory for Claude Code (project path)"
+        },
+      },
+      required: ["session", "workdir"],
+    },
+    async execute(_id, { session, workdir }) {
+      try {
+        // Check if session already exists
+        if (await sessionExists(session)) {
+          return {
+            content: [{ type: "text", text: `Session "${session}" already exists. Use claude_code_send to send tasks.` }],
+            isError: true,
+          };
+        }
+
+        // Create new tmux session
+        await execAsync(`tmux new-session -d -s "${session}" -c "${workdir}"`, { timeout: 10000 });
+
+        // Launch Claude Code
+        await tmux(`send-keys -t "${session}" "cd '${workdir}' && claude --dangerously-skip-permissions" Enter`);
+
+        // Wait for Claude Code to be ready (show ❯ prompt)
+        const maxAttempts = 30; // 60 seconds max
+        for (let i = 0; i < maxAttempts; i++) {
+          await new Promise(r => setTimeout(r, 2000));
+          const pane = await capturePane(session, 20);
+
+          if (isReady(pane)) {
+            return {
+              content: [{ type: "text", text: `✓ Created session "${session}" and launched Claude Code.\n\nClaude Code is ready for tasks.` }],
+            };
+          }
+
+          // Check for errors (claude not found, etc)
+          if (/command not found|not found|error/i.test(pane)) {
+            return {
+              content: [{ type: "text", text: `Error launching Claude Code:\n${pane.slice(-500)}` }],
+              isError: true,
+            };
+          }
+        }
+
+        // Timeout - return current state
+        const finalPane = await capturePane(session, 30);
+        return {
+          content: [{ type: "text", text: `⚠ Session created but Claude Code may not be ready yet.\n\nCurrent output:\n${finalPane.slice(-500)}` }],
+        };
+      } catch (err) {
+        return {
+          content: [{ type: "text", text: `Error: ${err.message}` }],
+          isError: true,
+        };
+      }
+    },
+  });
+
+  // Tool: Kill a Claude Code session
+  api.registerTool({
+    name: "claude_code_kill",
+    description: "Kill a Claude Code tmux session. Use this to clean up when done with a session.",
+    parameters: {
+      type: "object",
+      properties: {
+        session: {
+          type: "string",
+          description: "Tmux session name to kill"
+        },
+      },
+      required: ["session"],
+    },
+    async execute(_id, { session }) {
+      try {
+        // Check if session exists
+        if (!await sessionExists(session)) {
+          return {
+            content: [{ type: "text", text: `Session "${session}" not found.` }],
+            isError: true,
+          };
+        }
+
+        // Kill the session
+        await tmux(`kill-session -t "${session}"`);
+
+        return {
+          content: [{ type: "text", text: `✓ Killed session "${session}"` }],
+        };
+      } catch (err) {
+        return {
+          content: [{ type: "text", text: `Error: ${err.message}` }],
+          isError: true,
+        };
+      }
+    },
+  });
+
+
   // Tool: Send task to Claude Code
   api.registerTool({
     name: "claude_code_send",
